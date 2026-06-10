@@ -4,10 +4,12 @@ import {
     Viewer,
     Cesium3DTileset, // 1. Changed this line to import the custom tileset tool
     Ion,
-    ScreenSpaceEventHandler, // Added for Option B
-    ScreenSpaceEventType,     // Added for Option B
-    Color,                     // Added for Option B
+    ScreenSpaceEventHandler,
+    ScreenSpaceEventType,
+    Color,
     Cartographic,
+    Matrix4,
+    HeadingPitchRange,
     WebMapServiceImageryProvider //
 
 } from "cesium";
@@ -34,6 +36,7 @@ const publicWmsBasemap = new WebMapServiceImageryProvider({
 viewer.imageryLayers.addImageryProvider(publicWmsBasemap);
 // 2. Load your custom 3D Tileset using your unique Asset ID
 // !!! REPLACE THE NUMBER BELOW WITH YOUR ACTUAL ASSET ID !!!
+let buildingCenterPoint = null;
 Cesium3DTileset.fromIonAssetId(4903467)
     .then((buildingTileset) => {
         // Add your buildings to the map
@@ -41,6 +44,7 @@ Cesium3DTileset.fromIonAssetId(4903467)
 
         // 3. Automatically fly the camera directly to your data location
         viewer.zoomTo(buildingTileset);
+        buildingCenterPoint = buildingTileset.boundingSphere.center;
     })
     .catch((error) => {
         console.error("Error loading 3D tileset:", error);
@@ -103,3 +107,52 @@ mouseHandler.setInputAction((movement) => {
         coordDisplayBox.innerHTML = "Hover mouse over map...";
     }
 }, ScreenSpaceEventType.MOUSE_MOVE);
+// --- OPTION D: CINEMATIC DRONE SURVEY TOUR ---
+// Create a toggle button UI element positioned below our coordinate box
+const tourButton = document.createElement("button");
+tourButton.style.position = "absolute";
+tourButton.style.top = "95px";
+tourButton.style.left = "10px";
+tourButton.style.padding = "10px 15px";
+tourButton.style.background = "rgba(0, 150, 255, 0.85)"; // Tech blue
+tourButton.style.color = "#ffffff";
+tourButton.style.fontFamily = "sans-serif";
+tourButton.style.fontWeight = "bold";
+tourButton.style.border = "1px solid #0055ff";
+tourButton.style.borderRadius = "5px";
+tourButton.style.cursor = "pointer";
+tourButton.style.zIndex = "1000";
+tourButton.style.transition = "all 0.3s ease";
+tourButton.innerHTML = "▶ Start Drone Survey Tour";
+document.body.appendChild(tourButton);
+
+let isTourActive = false;
+let currentOrbitAngle = 0;
+
+// Handle button toggle states
+tourButton.addEventListener("click", () => {
+    isTourActive = !isTourActive;
+    if (isTourActive) {
+        tourButton.innerHTML = "■ Stop Drone Tour";
+        tourButton.style.background = "rgba(255, 50, 50, 0.85)"; // Change button to red
+    } else {
+        tourButton.innerHTML = "▶ Start Drone Survey Tour";
+        tourButton.style.background = "rgba(0, 150, 255, 0.85)";
+        viewer.camera.lookAtTransform(Matrix4.IDENTITY); // Free the camera smoothly
+    }
+});
+
+// Render loop listener driving camera movement frame-by-frame
+viewer.clock.onTick.addEventListener((clock) => {
+    if (isTourActive && buildingCenterPoint) {
+        currentOrbitAngle += 0.003; // Orbit speed step
+        viewer.camera.lookAt(
+            buildingCenterPoint,
+            new HeadingPitchRange(
+                currentOrbitAngle,         // Heading orientation angle
+                CesiumMath.toRadians(-25), // Look down at a 25-degree pitch tilt
+                450                        // Fixed zoom range in meters
+            )
+        );
+    }
+});
